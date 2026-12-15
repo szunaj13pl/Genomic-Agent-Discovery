@@ -19,6 +19,9 @@
 import { spawn, execSync } from "child_process";
 import { writeFileSync, mkdirSync, existsSync, statSync, createWriteStream } from "fs";
 import { join, resolve } from "path";
+import { StringDecoder } from "string_decoder";
+import { appendFileSync } from "fs";
+import { usdFor } from "../pricing.mjs";
 
 // ---------------------------------------------------------------------------
 // Model name mapping per provider
@@ -207,6 +210,7 @@ export async function spawnAgent(agentConfig, mcpConfigPath, stateDir, options =
     agentId, model, systemPrompt, userPrompt,
     mcpConfigPath, stateDir, logPath, logStream,
     apiKey, projectRoot, provider, customMdPath,
+    maxTurns: options.maxTurns,
   };
 
   // Route to the correct spawner based on provider
@@ -283,15 +287,76 @@ export async function spawnAgent(agentConfig, mcpConfigPath, stateDir, options =
 // ---------------------------------------------------------------------------
 
 /**
+ * genom F2: parse the CLI's stream-json stdout line by line.
+ * Every assistant message with usage (once per message id) appends a usage
+ * line with final: false and a price from pricing.mjs; the result message
+ * appends one line with final: true and the CLI's total_cost_usd, and end()
+ * writes the result text to mdPath. Chunks may split lines and characters.
+ */
+export function createStreamJsonHandler({ agentId, model, usagePath, mdPath }) {
+  const decoder = new StringDecoder("utf8");
+  const seen = new Set();
+  let rest = "";
+  let resultText = null;
+
+  const usageLine = (msgModel, u, usd, final) => {
+    const tokens = {
+      inputTokens: u?.input_tokens ?? 0,
+      outputTokens: u?.output_tokens ?? 0,
+      cacheReadTokens: u?.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: u?.cache_creation_input_tokens ?? 0,
+    };
+    const line = { ts: new Date().toISOString(), agentId, model: msgModel, ...tokens, usd: usd ?? usdFor(msgModel, tokens), final };
+    appendFileSync(usagePath, JSON.stringify(line) + "\n");
+  };
+
+  const handle = (text) => {
+    let msg;
+    try { msg = JSON.parse(text); } catch { return; }
+    if (msg?.type === "assistant" && msg.message?.usage) {
+      const id = msg.message.id;
+      if (id && seen.has(id)) return;
+      if (id) seen.add(id);
+      usageLine(msg.message.model || model, msg.message.usage, undefined, false);
+    } else if (msg?.type === "result") {
+      usageLine(model, msg.usage, Number(msg.total_cost_usd) || 0, true);
+      if (typeof msg.result === "string") resultText = msg.result;
+    }
+  };
+
+  const drain = () => {
+    let i;
+    while ((i = rest.indexOf("\n")) >= 0) {
+      const line = rest.slice(0, i).trim();
+      rest = rest.slice(i + 1);
+      if (line) handle(line);
+    }
+  };
+
+  return {
+    push(chunk) { rest += decoder.write(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)); drain(); },
+    end() {
+      rest += decoder.end() + "\n";
+      drain();
+      if (resultText !== null && mdPath) writeFileSync(mdPath, resultText);
+      return resultText;
+    },
+  };
+}
+
+/**
  * The claude CLI argument list. genom F4: the built-in web tools are always
  * denied, so no query about the client's variants leaves the database.
  */
-export function buildCliArgs({ resolvedModel, systemPrompt, mcpConfigPath, userPrompt }) {
+export function buildCliArgs({ resolvedModel, systemPrompt, mcpConfigPath, userPrompt, maxTurns = 40 }) {
   return [
     "--model", resolvedModel,
     "--system-prompt", systemPrompt,
     "--mcp-config", mcpConfigPath,
     "--print",
+    "--output-format", "stream-json",
+    "--verbose",
+    "--max-turns", String(maxTurns),
     "--dangerously-skip-permissions",
     "--no-session-persistence",
     "--disallowedTools", "WebSearch", "WebFetch",
@@ -313,10 +378,11 @@ function spawnWithCli({
   projectRoot,
   provider = "claude-cli",
   customMdPath = null,
+  maxTurns,
 }) {
   const resolvedModel = resolveModelName(model, provider);
 
-  const args = buildCliArgs({ resolvedModel, systemPrompt, mcpConfigPath, userPrompt });
+  const args = buildCliArgs({ resolvedModel, systemPrompt, mcpConfigPath, userPrompt, maxTurns });
 
   // Set up environment
   // For claude-cli mode (OAuth/subscription), we do NOT need an API key.
@@ -341,12 +407,17 @@ function spawnWithCli({
     detached: false,
   });
 
-  // Pipe stdout and stderr to the log file; capture clean stdout for .md output
-  const mdChunks = [];
+  // Pipe stdout and stderr to the log file; stdout is stream-json (genom F2):
+  // usage lines go to usage.jsonl, the result text becomes the .md file
+  const stream = createStreamJsonHandler({
+    agentId, model: resolvedModel,
+    usagePath: join(stateDir, "usage.jsonl"),
+    mdPath: logPath.replace(/\.log$/, ".md"),
+  });
   if (proc.stdout) {
     proc.stdout.on("data", (chunk) => {
       logStream.write(chunk);
-      mdChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      stream.push(chunk);
     });
   }
 
@@ -369,12 +440,10 @@ function spawnWithCli({
       logStream.write(footer);
       logStream.end();
 
-      // Write clean agent output as a .md file alongside the .log
-      if (mdChunks.length > 0) {
-        const mdBuffer = Buffer.concat(mdChunks);
-        try {
-          writeFileSync(logPath.replace(/\.log$/, ".md"), mdBuffer);
-        } catch { /* ignore */ }
+      // The result text was written as a .md file alongside the .log
+      let mdBuffer = null;
+      try { mdBuffer = stream.end(); } catch { /* ignore */ }
+      if (mdBuffer !== null) {
         // Also write to user-specified custom path if provided
         if (customMdPath) {
           try {

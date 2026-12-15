@@ -683,6 +683,7 @@ export class Orchestrator {
         apiKey: this.config.api?.key,
         provider: this.config.api?.provider || "claude-cli",
         projectRoot: this.projectRoot,
+        maxTurns: this.config.agents?.max_turns,
       }
     );
 
