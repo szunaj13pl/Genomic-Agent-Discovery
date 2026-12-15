@@ -430,6 +430,12 @@ export function resolveProjectPath(relativePath) {
   return resolve(PROJECT_ROOT, relativePath);
 }
 
+/** genom: agents.narrator_model overrides the narrator's model (spec D3). */
+function modelFor(agent, config) {
+  if (agent.role === "narrator" && config.agents?.narrator_model) return config.agents.narrator_model;
+  return agent.model || config.agent_defaults?.model || "haiku";
+}
+
 /**
  * Get the list of all agents from a loaded config, flattened across phases.
  * Each agent gets phase_id and phase_label attached.
@@ -448,7 +454,7 @@ export function getAllAgents(config) {
         phase_parallel: phase.parallel ?? true,
         phase_wait_for: phase.wait_for ?? null,
         // Apply agent_defaults for any missing fields
-        model: agent.model || config.agent_defaults?.model || "haiku",
+        model: modelFor(agent, config),
         max_tokens: agent.max_tokens || config.agent_defaults?.max_tokens || 16384,
         temperature: agent.temperature ?? config.agent_defaults?.temperature ?? 0.3,
         web_search: false, // genom F4: never, whatever the preset or config says
@@ -472,7 +478,7 @@ export function getPhaseOrder(config) {
     ...phase,
     agents: (phase.agents || []).map((agent) => ({
       ...agent,
-      model: agent.model || config.agent_defaults?.model || "haiku",
+      model: modelFor(agent, config),
       max_tokens: agent.max_tokens || config.agent_defaults?.max_tokens || 16384,
       temperature: agent.temperature ?? config.agent_defaults?.temperature ?? 0.3,
       web_search: false, // genom F4: never, whatever the preset or config says
