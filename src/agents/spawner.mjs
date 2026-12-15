@@ -30,9 +30,10 @@ import { usdFor } from "../pricing.mjs";
 const MODEL_MAPS = {
   // Claude models (used by claude-cli and anthropic-api)
   anthropic: {
-    haiku:  "claude-haiku-4-5-20251001",
-    sonnet: "claude-sonnet-4-6",
-    opus:   "claude-opus-4-6",
+    // genom D3: current models (collectors haiku, synthesizer sonnet, narrator per preset).
+    haiku:  "claude-haiku-5-5",
+    sonnet: "claude-sonnet-5-5",
+    opus:   "claude-opus-5-5",
   },
   // OpenAI models
   openai: {

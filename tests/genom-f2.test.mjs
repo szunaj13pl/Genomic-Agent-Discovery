@@ -33,7 +33,7 @@ describe("F2 stream-json usage", () => {
     assert.equal(usage[0].inputTokens, 1200);
     assert.equal(usage[0].cacheWriteTokens, 3000);
     assert.equal(usage[1].cacheReadTokens, 3000);
-    assert.equal(usage[0].usd, usdFor("claude-haiku-4-5-20251001", { inputTokens: 1200, outputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 3000 }));
+    assert.equal(usage[0].usd, usdFor("claude-haiku-5-5", { inputTokens: 1200, outputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 3000 }));
   });
 
   it("the .md file equals the result text", () => {
@@ -53,11 +53,11 @@ describe("F2 stream-json usage", () => {
     assert.doesNotThrow(() => feed(13));
   });
 
-  it("usdFor of a known model and one million input tokens equals its input price", () => {
+  it("usdFor of a known model and 50,000 input tokens is its input price per token", () => {
     for (const [model, p] of Object.entries(PRICES)) {
-      assert.equal(usdFor(model, { inputTokens: 1_000_000 }), p.input, model);
+      assert.ok(Math.abs(usdFor(model, { inputTokens: 50_000 }) - (50_000 * p.input) / 1_000_000) < 1e-12, model);
     }
-    assert.equal(usdFor("claude-haiku-4-5-20251001", { inputTokens: 1_000_000 }), 1);
+    assert.equal(usdFor("claude-haiku-5-5", { inputTokens: 1_000_000 }), 0.5); // over 100K: long-context rate
   });
 
   it("the CLI is asked for stream-json with a turn limit", () => {
