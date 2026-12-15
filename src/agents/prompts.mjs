@@ -219,6 +219,23 @@ function buildToolGuidanceSection(agentConfig) {
 }
 
 // ---------------------------------------------------------------------------
+// Build the output language section (genom F3).
+// ---------------------------------------------------------------------------
+
+const LANGUAGE_NAMES = { pl: "Polish", en: "English" };
+
+function buildLanguageSection(globalConfig) {
+  const code = globalConfig.output?.language;
+  if (!code) return "";
+  const name = LANGUAGE_NAMES[code] || code;
+  return (
+    `## Output Language\n` +
+    `Write every finding, message and report in ${name} (language code: ${code}). ` +
+    `Gene names, rsIDs, star alleles, drug names and other identifiers stay unchanged.`
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main export: buildAgentPrompt
 // ---------------------------------------------------------------------------
 
@@ -313,6 +330,10 @@ export function buildAgentPrompt(roleOrId, agentConfig, globalConfig) {
   // Medical history
   const medicalHistory = buildMedicalHistorySection(globalConfig);
   if (medicalHistory) systemSections.push(medicalHistory);
+
+  // Output language (genom F3): only when output.language is set
+  const languageSection = buildLanguageSection(globalConfig);
+  if (languageSection) systemSections.push(languageSection);
 
   // Prompt append (additional instructions from agent config)
   if (agentConfig.prompt_append && typeof agentConfig.prompt_append === "string") {
