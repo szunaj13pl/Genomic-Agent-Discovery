@@ -807,6 +807,22 @@ export class Orchestrator {
   // -----------------------------------------------------------------------
 
   _updateTotalCost() {
+    // genom F2: real usage from the CLI when the spawner writes it (stream-json logs are far
+    // larger than the old text logs, so the log-size estimate would trip the limit early).
+    const usagePath = this.stateDir ? join(this.stateDir, "usage.jsonl") : null;
+    if (usagePath && existsSync(usagePath)) {
+      const running = new Map();
+      const finals = new Map();
+      for (const l of this._readJsonl(usagePath)) {
+        if (l.final) finals.set(l.agentId, Number(l.usd) || 0);
+        else running.set(l.agentId, (running.get(l.agentId) || 0) + (Number(l.usd) || 0));
+      }
+      let sum = 0;
+      for (const id of new Set([...running.keys(), ...finals.keys()])) sum += finals.has(id) ? finals.get(id) : running.get(id);
+      this.totalCost = sum;
+      return sum;
+    }
+
     let total = 0;
     for (const state of Object.values(this.agents)) {
       // Refresh log size for running agents
