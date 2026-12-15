@@ -282,6 +282,24 @@ export async function spawnAgent(agentConfig, mcpConfigPath, stateDir, options =
 // Spawn using the Claude CLI
 // ---------------------------------------------------------------------------
 
+/**
+ * The claude CLI argument list. genom F4: the built-in web tools are always
+ * denied, so no query about the client's variants leaves the database.
+ */
+export function buildCliArgs({ resolvedModel, systemPrompt, mcpConfigPath, userPrompt }) {
+  return [
+    "--model", resolvedModel,
+    "--system-prompt", systemPrompt,
+    "--mcp-config", mcpConfigPath,
+    "--print",
+    "--dangerously-skip-permissions",
+    "--no-session-persistence",
+    "--disallowedTools", "WebSearch", "WebFetch",
+    "--",
+    userPrompt,
+  ];
+}
+
 function spawnWithCli({
   agentId,
   model,
@@ -298,16 +316,7 @@ function spawnWithCli({
 }) {
   const resolvedModel = resolveModelName(model, provider);
 
-  // Build the claude CLI arguments
-  const args = [
-    "--model", resolvedModel,
-    "--system-prompt", systemPrompt,
-    "--mcp-config", mcpConfigPath,
-    "--print",
-    "--dangerously-skip-permissions",
-    "--no-session-persistence",
-    userPrompt,
-  ];
+  const args = buildCliArgs({ resolvedModel, systemPrompt, mcpConfigPath, userPrompt });
 
   // Set up environment
   // For claude-cli mode (OAuth/subscription), we do NOT need an API key.

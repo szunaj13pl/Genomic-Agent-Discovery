@@ -451,7 +451,7 @@ export function getAllAgents(config) {
         model: agent.model || config.agent_defaults?.model || "haiku",
         max_tokens: agent.max_tokens || config.agent_defaults?.max_tokens || 16384,
         temperature: agent.temperature ?? config.agent_defaults?.temperature ?? 0.3,
-        web_search: agent.web_search ?? config.agent_defaults?.web_search ?? true,
+        web_search: false, // genom F4: never, whatever the preset or config says
         check_messages_every: agent.check_messages_every ?? config.agent_defaults?.check_messages_every ?? 7,
       });
     }
@@ -475,7 +475,7 @@ export function getPhaseOrder(config) {
       model: agent.model || config.agent_defaults?.model || "haiku",
       max_tokens: agent.max_tokens || config.agent_defaults?.max_tokens || 16384,
       temperature: agent.temperature ?? config.agent_defaults?.temperature ?? 0.3,
-      web_search: agent.web_search ?? config.agent_defaults?.web_search ?? true,
+      web_search: false, // genom F4: never, whatever the preset or config says
     })),
   }));
 }

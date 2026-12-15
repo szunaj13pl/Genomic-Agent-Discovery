@@ -271,7 +271,7 @@ export class Orchestrator {
       role: role || id,
       prompt: prompt || undefined,
       max_findings: 10,
-      web_search: true,
+      web_search: false, // genom F4
       check_messages_every: 7,
       saveMd: saveMd || false,
       mdOutputPath: mdOutputPath || null,
@@ -332,7 +332,7 @@ export class Orchestrator {
       model: state.model,
       role: agentId,
       max_findings: 10,
-      web_search: true,
+      web_search: false, // genom F4
     };
 
     if (model) {
