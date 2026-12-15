@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# Placeholder: Orphanet downloader
-# Downloads rare disease gene associations from Orphanet
-#
-# Source: https://www.orphadata.com/genes/ (en_product6.xml)
-# Expected rows: ~15,000
-#
+# GENOM: Orphanet downloader. Source: Orphadata product 6 (en_product6.xml), genes associated with rare diseases
+# License: CC BY 4.0
 # Usage: bash download-orphanet.sh <db_path> <downloads_dir>
-
+set -euo pipefail
 DB_PATH="${1:?Database path required}"
 DOWNLOADS_DIR="${2:?Downloads directory required}"
-
-echo "    [PLACEHOLDER] Orphanet: Would download en_product6.xml (gene-disease associations)"
-echo "    [PLACEHOLDER] Orphanet: Would parse XML and insert ~15K associations"
-echo "    [PLACEHOLDER] Source: https://www.orphadata.com/genes/"
+. "$(dirname "$0")/_fetch.sh"
+URL="https://www.orphadata.com/data/xml/en_product6.xml"
+fetch "$URL" orphanet-en_product6.xml
+node "$IMPORT" orphanet "$DB_PATH" "$URL" "$(version orphanet-en_product6.xml)" "$DOWNLOADS_DIR/orphanet-en_product6.xml"

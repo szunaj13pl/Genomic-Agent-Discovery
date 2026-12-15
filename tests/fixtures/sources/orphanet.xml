@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<JDBOR date="2026-06-23 07:57:31" version="1.3.42">
+  <DisorderList count="2">
+    <Disorder id="1">
+      <OrphaCode>166024</OrphaCode>
+      <Name lang="en">Multiple epiphyseal dysplasia-macrocephaly-facial dysmorphism syndrome</Name>
+      <DisorderGeneAssociationList count="1">
+        <DisorderGeneAssociation>
+          <Gene id="20160">
+            <Name lang="en">kinesin family member 7</Name>
+            <Symbol>KIF7</Symbol>
+            <ExternalReferenceList count="2">
+              <ExternalReference id="1"><Source>Ensembl</Source><Reference>ENSG00000166813</Reference></ExternalReference>
+              <ExternalReference id="2"><Source>HGNC</Source><Reference>30497</Reference></ExternalReference>
+            </ExternalReferenceList>
+          </Gene>
+          <DisorderGeneAssociationType id="17949"><Name lang="en">Disease-causing germline mutation(s) in</Name></DisorderGeneAssociationType>
+          <DisorderGeneAssociationStatus id="17991"><Name lang="en">Assessed</Name></DisorderGeneAssociationStatus>
+        </DisorderGeneAssociation>
+      </DisorderGeneAssociationList>
+    </Disorder>
+    <Disorder id="2">
+      <OrphaCode>58</OrphaCode>
+      <Name lang="en">Alexander disease &amp; variants</Name>
+      <DisorderGeneAssociationList count="2">
+        <DisorderGeneAssociation>
+          <Gene id="1"><Name lang="en">glial fibrillary acidic protein</Name><Symbol>GFAP</Symbol>
+            <ExternalReferenceList count="1"><ExternalReference id="3"><Source>HGNC</Source><Reference>4235</Reference></ExternalReference></ExternalReferenceList>
+          </Gene>
+          <DisorderGeneAssociationType id="1"><Name lang="en">Disease-causing germline mutation(s) (gain of function) in</Name></DisorderGeneAssociationType>
+          <DisorderGeneAssociationStatus id="2"><Name lang="en">Assessed</Name></DisorderGeneAssociationStatus>
+        </DisorderGeneAssociation>
+        <DisorderGeneAssociation>
+          <Gene id="2"><Name lang="en">example gene</Name><Symbol>EXG1</Symbol></Gene>
+          <DisorderGeneAssociationType id="3"><Name lang="en">Candidate gene tested in</Name></DisorderGeneAssociationType>
+          <DisorderGeneAssociationStatus id="4"><Name lang="en">Not yet assessed</Name></DisorderGeneAssociationStatus>
+        </DisorderGeneAssociation>
+      </DisorderGeneAssociationList>
+    </Disorder>
+  </DisorderList>
+</JDBOR>

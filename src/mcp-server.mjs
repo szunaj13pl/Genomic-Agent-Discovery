@@ -524,7 +524,7 @@ server.tool(
         let clinvar;
         try {
           clinvar = u.prepare(
-            "SELECT significance, phenotype, review_status FROM clinvar WHERE rsid = ?"
+            "SELECT clinical_significance, condition, review_status FROM clinvar WHERE rsid = ?"
           ).all(geno.rsid);
         } catch (e) { clinvar = []; }
 
@@ -647,7 +647,7 @@ server.tool(
     const u = unifiedDb();
     if (!u) return { content: [{ type: "text", text: "Unified DB not available." }] };
     try {
-      const rows = u.prepare("SELECT * FROM hpo_genes WHERE gene = ?").all(gene);
+      const rows = u.prepare("SELECT * FROM hpo WHERE gene = ? LIMIT 200").all(gene);
       return {
         content: [{
           type: "text",
@@ -656,6 +656,29 @@ server.tool(
       };
     } catch (e) {
       return { content: [{ type: "text", text: `HPO query error: ${e.message}` }] };
+    }
+  }
+);
+
+// --- query_orphanet --- (GENOM: Orphanet product 6, rare disease gene associations)
+server.tool(
+  "query_orphanet",
+  "Find rare diseases (Orphanet) associated with a gene. Shows ORPHA code, disease " +
+    "name, association type and validation status.",
+  { gene: z.string().describe("Gene symbol") },
+  async ({ gene }) => {
+    const u = unifiedDb();
+    if (!u) return { content: [{ type: "text", text: "Unified DB not available." }] };
+    try {
+      const rows = u.prepare("SELECT * FROM orphanet WHERE gene = ? LIMIT 100").all(gene);
+      return {
+        content: [{
+          type: "text",
+          text: rows.length ? JSON.stringify(rows, null, 2) : `No Orphanet entries for ${gene}.`,
+        }],
+      };
+    } catch (e) {
+      return { content: [{ type: "text", text: `Orphanet query error: ${e.message}` }] };
     }
   }
 );
@@ -700,7 +723,7 @@ server.tool(
     if (!u) return { content: [{ type: "text", text: "Unified DB not available." }] };
     try {
       const rows = u.prepare(
-        "SELECT * FROM civic_variants WHERE gene LIKE ? OR disease LIKE ? OR variant LIKE ? LIMIT 30"
+        "SELECT * FROM civic WHERE gene LIKE ? OR disease LIKE ? OR variant LIKE ? LIMIT 30"
       ).all(`%${search}%`, `%${search}%`, `%${search}%`);
       return {
         content: [{
@@ -823,12 +846,12 @@ server.tool(
     const g = genotypeDb();
     if (!u) return { content: [{ type: "text", text: "Unified DB not available." }] };
 
-    const results = { gene, allele_definitions: [], patient_genotypes: [], recommendations: [], diplotypes: [] };
+    const results = { gene, allele_definitions: [], patient_genotypes: [], recommendations: [] };
 
     // 1. CPIC allele definitions
     try {
       results.allele_definitions = u.prepare(
-        "SELECT * FROM cpic_allele_definitions WHERE gene = ?"
+        "SELECT * FROM cpic_alleles WHERE gene = ?"
       ).all(gene);
     } catch (e) { /* table may not exist */ }
 
@@ -848,13 +871,6 @@ server.tool(
     try {
       results.recommendations = u.prepare(
         "SELECT * FROM cpic_recommendations WHERE gene = ?"
-      ).all(gene);
-    } catch (e) { /* table may not exist */ }
-
-    // 4. Known diplotype-phenotype mappings
-    try {
-      results.diplotypes = u.prepare(
-        "SELECT * FROM cpic_diplotypes WHERE gene = ?"
       ).all(gene);
     } catch (e) { /* table may not exist */ }
 
@@ -902,7 +918,7 @@ server.tool(
       // Get allele definitions for context
       try {
         entry.allele_info = u.prepare(
-          "SELECT allele, activity_value FROM cpic_allele_definitions WHERE gene = ? LIMIT 20"
+          "SELECT allele, function, activity_score FROM cpic_alleles WHERE gene = ? LIMIT 20"
         ).all(gene);
       } catch (e) { /* table may not exist */ }
 

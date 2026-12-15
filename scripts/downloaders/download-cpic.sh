@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# Placeholder: CPIC downloader
-# Downloads allele definitions and drug recommendations from CPIC API
-#
-# Source: https://api.cpicpgx.org/v1/
-# Expected rows: ~500 alleles, ~300 recommendations
-#
+# GENOM: CPIC downloader. Source: CPIC API (api.cpicpgx.org/v1): allele, allele_definition, recommendation
+# License: CC0 1.0
 # Usage: bash download-cpic.sh <db_path> <downloads_dir>
-
+set -euo pipefail
 DB_PATH="${1:?Database path required}"
 DOWNLOADS_DIR="${2:?Downloads directory required}"
-
-echo "    [PLACEHOLDER] CPIC: Would download allele definitions from CPIC API"
-echo "    [PLACEHOLDER] CPIC: Would download drug recommendations from CPIC API"
-echo "    [PLACEHOLDER] CPIC: Would insert ~500 alleles and ~300 recommendations"
-echo "    [PLACEHOLDER] Source: https://api.cpicpgx.org/v1/"
+. "$(dirname "$0")/_fetch.sh"
+API="https://api.cpicpgx.org/v1"
+# The API has no Last-Modified; always fetched fresh (small), version = fetch date.
+rm -f "$DOWNLOADS_DIR"/cpic-*.json
+fetch "$API/allele?select=genesymbol,name,clinicalfunctionalstatus,activityvalue,frequency" cpic-allele.json
+fetch "$API/allele_definition?select=genesymbol,name,allele_location_value(variantallele,sequence_location(dbsnpid))" cpic-allele-definition.json
+fetch "$API/recommendation?select=drugrecommendation,classification,phenotypes,activityscore,lookupkey,drug(name),guideline(name,url)" cpic-recommendation.json
+node "$IMPORT" cpic "$DB_PATH" "$API" "$(date -u +%Y-%m-%d)" "$DOWNLOADS_DIR/cpic-allele.json" "$DOWNLOADS_DIR/cpic-allele-definition.json" "$DOWNLOADS_DIR/cpic-recommendation.json"
