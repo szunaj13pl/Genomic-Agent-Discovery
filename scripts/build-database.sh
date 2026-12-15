@@ -450,6 +450,14 @@ for entry in "${SOURCES[@]}"; do
   DESCRIPTION="${entry#*:}"
   CURRENT=$((CURRENT + 1))
 
+  # GENOM: GENOM_DB_SOURCES (comma list, e.g. "clinvar,cpic") limits the build; unset builds every source.
+  SOURCE_ID="${SCRIPT_NAME#download-}"
+  SOURCE_ID="${SOURCE_ID%.sh}"
+  if [ -n "${GENOM_DB_SOURCES:-}" ] && [[ ",${GENOM_DB_SOURCES}," != *",${SOURCE_ID},"* ]]; then
+    dimtext "[${CURRENT}/${TOTAL}] ${SOURCE_ID} off (GENOM_DB_SOURCES)"
+    continue
+  fi
+
   echo -e "  ${DIM}[${CURRENT}/${TOTAL}]${RESET} ${DESCRIPTION}..."
 
   DOWNLOAD_SCRIPT="$SCRIPT_DIR/downloaders/$SCRIPT_NAME"
