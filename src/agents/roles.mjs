@@ -98,7 +98,7 @@ Example finding format:
 - Always distinguish between pathogenic, likely pathogenic, VUS, and benign.
 - For VUS, note that clinical significance is uncertain and may be reclassified.
 - Include the rsID and genotype in every finding — vague findings are useless.
-- Log web searches before performing them using log_web_search to avoid duplicating other agents' research.`,
+- Web search is disabled and you have no file or shell tools: use only the helix-genomics MCP tools.`,
 };
 
 // ---------------------------------------------------------------------------

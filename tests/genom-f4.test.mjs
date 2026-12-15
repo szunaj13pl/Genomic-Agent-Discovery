@@ -44,4 +44,14 @@ describe("F4 web search always off", () => {
     assert.ok(!args.includes("--allowedTools"));
     assert.ok(!args.some((a, j) => /Web(Search|Fetch)/.test(a) && j !== i + 1 && j !== i + 2));
   });
+
+  it("C1: the claude argument list allows no built-in tool and no MCP server outside --mcp-config", () => {
+    const args = buildCliArgs({ resolvedModel: "m", systemPrompt: "s", mcpConfigPath: "/x.json", userPrompt: "u" });
+    const t = args.indexOf("--tools");
+    assert.ok(t >= 0 && t < args.indexOf("--"));
+    assert.equal(args[t + 1], "");
+    assert.equal(args.filter((a) => a === "--tools").length, 1);
+    assert.ok(args.includes("--strict-mcp-config"));
+    assert.ok(!args.includes("--allowedTools") && !args.includes("--allowed-tools"));
+  });
 });

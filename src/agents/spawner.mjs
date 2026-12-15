@@ -348,6 +348,9 @@ export function createStreamJsonHandler({ agentId, model, usagePath, mdPath }) {
 /**
  * The claude CLI argument list. genom F4: the built-in web tools are always
  * denied, so no query about the client's variants leaves the database.
+ * genom C1: no built-in tool at all (--tools ""), only the MCP server named in
+ * --mcp-config (--strict-mcp-config). With Bash or Read an agent could read the
+ * raw DNA file or the worker's environment.
  */
 export function buildCliArgs({ resolvedModel, systemPrompt, mcpConfigPath, userPrompt, maxTurns = 40 }) {
   return [
@@ -359,6 +362,8 @@ export function buildCliArgs({ resolvedModel, systemPrompt, mcpConfigPath, userP
     "--verbose",
     "--max-turns", String(maxTurns),
     "--dangerously-skip-permissions",
+    "--tools", "",
+    "--strict-mcp-config",
     "--no-session-persistence",
     "--disallowedTools", "WebSearch", "WebFetch",
     "--",
