@@ -42,7 +42,12 @@ DOWNLOADERS_DIR_SCRIPTS="${GENOM_DOWNLOADERS_DIR:-$SCRIPT_DIR/downloaders}"
 # GENOM: open downloads on by default; gnomad, alphamissense (size), cadd, disgenet, snpedia, pharmgkb (license check pending) are off.
 GENOM_DB_SOURCES="${GENOM_DB_SOURCES:-clinvar,gwas,cpic,civic,hpo,orphanet}"
 DOWNLOADS_DIR="$DATA_DIR/downloads"
-DB_PATH="$DATA_DIR/helix-unified.db"
+# GENOM: the build writes a temp file next to the live database and renames it over the live one only when every
+# enabled source succeeded, so a failed rebuild leaves the previous database untouched and running jobs never read a
+# half-built one (rename is atomic in one directory; open readers keep the old file).
+LIVE_DB="$DATA_DIR/helix-unified.db"
+DB_PATH="$LIVE_DB.building"
+trap 'rm -f "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm" "$DB_PATH-journal"' EXIT
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -93,17 +98,8 @@ info "downloads/ cache: $DOWNLOADS_DIR"
 
 step "Initializing database schema..."
 
-# Remove existing database if corrupt or incomplete
-if [ -f "$DB_PATH" ]; then
-  # Quick integrity check
-  if command -v sqlite3 &> /dev/null; then
-    INTEGRITY=$(sqlite3 "$DB_PATH" "PRAGMA integrity_check;" 2>/dev/null || echo "corrupt")
-    if [ "$INTEGRITY" != "ok" ]; then
-      warn "Existing database failed integrity check — rebuilding"
-      rm -f "$DB_PATH"
-    fi
-  fi
-fi
+# Start from an empty temp file (a leftover from an interrupted build is discarded)
+rm -f "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm" "$DB_PATH-journal"
 
 # Create database with full schema (scripts/importers/schema.mjs)
 node "$SCRIPT_DIR/importers/schema.mjs" "$DB_PATH"
@@ -184,9 +180,9 @@ step "Optimizing database..."
 node -e "
 import Database from 'better-sqlite3';
 const db = new Database('${DB_PATH}');
-db.pragma('journal_mode = WAL');
 db.exec('ANALYZE');
 db.exec('VACUUM');
+db.pragma('journal_mode = DELETE'); // the published file stands alone, no -wal/-shm sidecars
 db.close();
 console.log('  [OK]    Database optimized');
 " --input-type=module
@@ -205,6 +201,15 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Step 6: Publish (atomic rename over the live database)
+# ---------------------------------------------------------------------------
+
+# ponytail: sidecars of an older WAL-mode live file are dropped first; readers that already hold it keep working.
+rm -f "$LIVE_DB-wal" "$LIVE_DB-shm"
+mv -f "$DB_PATH" "$LIVE_DB"
+info "Published $LIVE_DB"
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 
@@ -216,10 +221,10 @@ SECONDS=$((ELAPSED % 60))
 echo ""
 echo -e "  ${GREEN}${BOLD}Database build complete!${RESET}"
 echo ""
-echo -e "  Database:  ${DB_PATH}"
+echo -e "  Database:  ${LIVE_DB}"
 
-if [ -f "$DB_PATH" ]; then
-  DB_SIZE=$(du -h "$DB_PATH" | cut -f1)
+if [ -f "$LIVE_DB" ]; then
+  DB_SIZE=$(du -h "$LIVE_DB" | cut -f1)
   echo -e "  Size:      ${DB_SIZE}"
 fi
 

@@ -127,6 +127,26 @@ const server = new McpServer({
   description: "Genomic analysis tools for multi-agent research pipelines",
 });
 
+// GENOM: an annotation tool is registered only when its source has rows in this database (build_metadata).
+// A tool over an absent source would answer "no entries", which an agent can read as a negative finding.
+const TOOL_SOURCE = {
+  query_clinvar: "clinvar", query_gwas: "gwas", query_alphamissense: "alphamissense", query_cadd: "cadd",
+  query_hpo: "hpo", query_orphanet: "orphanet", query_disease_genes: "disgenet", query_civic: "civic",
+  query_pharmgkb: "pharmgkb", query_snpedia: "snpedia", get_pharmacogenomics: "cpic", get_all_pharmacogenomics: "cpic",
+};
+const LOADED_SOURCES = (() => {
+  try {
+    const u = unifiedDb();
+    return new Set(u ? u.prepare("SELECT source FROM build_metadata WHERE row_count > 0").all().map((r) => r.source) : []);
+  } catch { return new Set(); }
+})();
+const registerTool = server.tool.bind(server);
+server.tool = (name, ...rest) => {
+  const source = TOOL_SOURCE[name];
+  if (source && !LOADED_SOURCES.has(source)) return console.error(`[Helix MCP] ${name} off: source ${source} not loaded`);
+  return registerTool(name, ...rest);
+};
+
 // ============================================================
 // Section 1: Agent Communication & Coordination
 // ============================================================

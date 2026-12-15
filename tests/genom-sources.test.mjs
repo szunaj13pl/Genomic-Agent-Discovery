@@ -1,7 +1,7 @@
 // GENOM fix 3: real downloaders. Parsers run on small committed fixtures (tests/fixtures/sources).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, chmodSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -136,10 +136,10 @@ describe("source importers", () => {
 });
 
 describe("build-database.sh", () => {
-  function stubRun(downloaders, env) {
-    const dir = mkdtempSync(join(tmpdir(), "genom-bdb-"));
-    const dl = join(dir, "dl"); mkdirSync(dl);
+  function stubRun(downloaders, env, dir = mkdtempSync(join(tmpdir(), "genom-bdb-"))) {
+    const dl = join(dir, "dl"); mkdirSync(dl, { recursive: true });
     const log = join(dir, "ran.log");
+    rmSync(log, { force: true });
     for (const [name, body] of Object.entries(downloaders)) {
       writeFileSync(join(dl, "download-" + name + ".sh"), "#!/usr/bin/env bash\necho " + name + " >> " + log + "\n" + body + "\n");
     }
@@ -147,7 +147,7 @@ describe("build-database.sh", () => {
       env: { PATH: process.env.PATH, HOME: process.env.HOME, GENOM_DATA_DIR: join(dir, "data"), GENOM_DOWNLOADERS_DIR: dl, ...env },
       encoding: "utf8",
     });
-    return { code: r.status, ran: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [], out: r.stdout + r.stderr };
+    return { dir, code: r.status, ran: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [], out: r.stdout + r.stderr };
   }
   const ALL = ["clinvar", "gwas", "cpic", "alphamissense", "cadd", "gnomad", "hpo", "disgenet", "civic", "pharmgkb", "orphanet", "snpedia"];
 
@@ -155,6 +155,22 @@ describe("build-database.sh", () => {
     const r = stubRun(Object.fromEntries(ALL.map((s) => [s, "exit 0"])), {});
     assert.equal(r.code, 0, r.out);
     assert.deepEqual(r.ran.sort(), ["civic", "clinvar", "cpic", "gwas", "hpo", "orphanet"]);
+  });
+
+  it("publishes atomically: a failed rebuild leaves the previous database intact", () => {
+    const clinvarOk = `node ${join(ROOT, "scripts/importers/import.mjs")} clinvar "$1" https://example.org/c 2026-12-01 ${FX}clinvar.tsv`;
+    const first = stubRun({ clinvar: clinvarOk }, { GENOM_DB_SOURCES: "clinvar" });
+    assert.equal(first.code, 0, first.out);
+    const live = join(first.dir, "data", "helix-unified.db");
+    const before = all(live, "select count(*) c from clinvar")[0].c;
+    assert.equal(before, 2);
+    assert.equal(all(live, "pragma journal_mode")[0].journal_mode, "delete");
+
+    const second = stubRun({ clinvar: clinvarOk, cpic: "exit 1" }, { GENOM_DB_SOURCES: "clinvar,cpic" }, first.dir);
+    assert.notEqual(second.code, 0);
+    assert.equal(all(live, "select count(*) c from clinvar")[0].c, 2);
+    assert.deepEqual(all(live, "select source, row_count from build_metadata"), [{ source: "clinvar", row_count: 2 }]);
+    assert.deepEqual(readdirSync(join(first.dir, "data")).filter((f) => f.includes(".building")), []);
   });
 
   it("fails loudly when an enabled source fails", () => {
@@ -174,5 +190,39 @@ describe("mcp-server queries match the build schema", () => {
   it("has a query_orphanet tool", () => {
     assert.match(src, /"query_orphanet"/);
     assert.match(src, /FROM orphanet WHERE gene = \?/);
+  });
+});
+
+describe("mcp-server source tools follow the build", () => {
+  async function toolNames(dbPath) {
+    const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
+    const { StdioClientTransport } = await import("@modelcontextprotocol/sdk/client/stdio.js");
+    const env = { PATH: process.env.PATH, HELIX_STATE_DIR: mkdtempSync(join(tmpdir(), "genom-mcp-")), UNIFIED_DB: dbPath };
+    const transport = new StdioClientTransport({ command: process.execPath, args: [join(ROOT, "src/mcp-server.mjs")], env, stderr: "ignore" });
+    const client = new Client({ name: "t", version: "1" });
+    await client.connect(transport);
+    try { return (await client.listTools()).tools.map((x) => x.name); } finally { await client.close(); }
+  }
+
+  it("registers only the tools whose source has rows in this database", async () => {
+    const db = freshDb();
+    await importSource(db, "hpo", [FX + "hpo.txt"], meta);
+    const names = await toolNames(db);
+    assert.ok(names.includes("query_hpo"));
+    assert.ok(names.includes("query_genotype")); // non-annotation tools stay
+    for (const off of ["query_alphamissense", "query_cadd", "query_pharmgkb", "query_disease_genes", "query_snpedia", "query_clinvar", "get_pharmacogenomics"]) {
+      assert.equal(names.includes(off), false, off);
+    }
+  });
+
+  it("registers a disabled-by-default source tool once its source is loaded", async () => {
+    const db = freshDb();
+    const w = new Database(db);
+    w.prepare("insert into build_metadata (source, version, row_count) values ('alphamissense', 'x', 5), ('cpic', 'y', 3)").run();
+    w.close();
+    const names = await toolNames(db);
+    assert.ok(names.includes("query_alphamissense"));
+    assert.ok(names.includes("get_pharmacogenomics"));
+    assert.equal(names.includes("query_hpo"), false);
   });
 });
