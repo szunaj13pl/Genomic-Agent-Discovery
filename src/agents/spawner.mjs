@@ -378,6 +378,7 @@ function spawnWithCli({
             logStream.write(`\n[warn] Could not write to custom md path "${customMdPath}": ${err.message}\n`);
           }
         }
+      }
 
       resolve({ code, signal });
     });

@@ -20,7 +20,7 @@
 //
 // ============================================================
 
-import { mkdirSync, writeFileSync, existsSync, statSync, readFileSync } from "fs";
+import { mkdirSync, writeFileSync, existsSync, statSync, readFileSync, appendFileSync } from "fs";
 import { join, resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -30,7 +30,7 @@ import { getPhaseOrder, getAllAgents, resolveProjectPath } from "./config-loader
 import { createApiServer } from "./api-server.mjs";
 import { buildAgentPrompt, estimateTokens } from "./agents/prompts.mjs";
 import { getRole } from "./agents/roles.mjs";
-import { spawnAgent, writeMcpConfig, killAgent, isClaudeCliAvailable } from "./agents/spawner.mjs";
+import { spawnAgent as defaultSpawnAgent, writeMcpConfig, killAgent, isClaudeCliAvailable } from "./agents/spawner.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -71,6 +71,7 @@ function estimateCost(model, logSizeBytes) {
 function createAgentState(agentConfig, phaseId) {
   return {
     id: agentConfig.id,
+    role: agentConfig.role || agentConfig.id,
     label: agentConfig.label || agentConfig.id,
     model: agentConfig.model || "haiku",
     phase: phaseId,
@@ -94,9 +95,14 @@ export class Orchestrator {
 
   /**
    * @param {object} config - Loaded and validated configuration object
+   * @param {object} [opts]
+   * @param {string} [opts.stateDir] - Use this state directory instead of a new timestamped one
+   * @param {Function} [opts.spawnAgent] - Spawner override (tests)
    */
-  constructor(config) {
+  constructor(config, opts = {}) {
     this.config = config;
+    this.opts = opts;
+    this.spawnAgentFn = opts.spawnAgent || defaultSpawnAgent;
     this.projectRoot = config._meta?.project_root || PROJECT_ROOT;
 
     // Job metadata
@@ -342,6 +348,11 @@ export class Orchestrator {
   // -----------------------------------------------------------------------
 
   _initStateDir() {
+    if (this.opts.stateDir) {
+      mkdirSync(join(this.opts.stateDir, "logs"), { recursive: true });
+      mkdirSync(join(this.opts.stateDir, "mcp-configs"), { recursive: true });
+      return this.opts.stateDir;
+    }
     const baseStateDir = resolveProjectPath(
       this.config.advanced?.state_directory || "./state"
     );
@@ -422,6 +433,7 @@ export class Orchestrator {
       "shared-findings.jsonl",
       "agent-chat.jsonl",
       "web-searches.jsonl",
+      "agent-events.jsonl",
     ];
 
     for (const file of files) {
@@ -571,6 +583,7 @@ export class Orchestrator {
           if (this.agents[agentConfig.id]) {
             this.agents[agentConfig.id].status = "error";
             this.agents[agentConfig.id].error = err.message;
+            this._emitAgentEvent(agentConfig.id);
           }
         })
       );
@@ -598,6 +611,7 @@ export class Orchestrator {
         if (this.agents[agentConfig.id]) {
           this.agents[agentConfig.id].status = "error";
           this.agents[agentConfig.id].error = err.message;
+          this._emitAgentEvent(agentConfig.id);
         }
       }
     }
@@ -618,6 +632,7 @@ export class Orchestrator {
 
     this.agents[agentId].status = "spawning";
     this.agents[agentId].startTime = new Date().toISOString();
+    this._emitAgentEvent(agentId);
 
     // Resolve the role
     const roleId = agentConfig.role || agentId;
@@ -653,7 +668,7 @@ export class Orchestrator {
     // Merge any dashboard-injected overrides (e.g. custom mdOutputPath)
     const overrides = this.agentOverrides[agentId] || {};
 
-    const handle = await spawnAgent(
+    const handle = await this.spawnAgentFn(
       {
         id: agentId,
         model: agentConfig.model || "haiku",
@@ -675,6 +690,7 @@ export class Orchestrator {
     this.agents[agentId].status = "running";
     this.agents[agentId].logPath = handle.logPath;
     this.agents[agentId].handle = handle;
+    this._emitAgentEvent(agentId);
 
     console.log(
       `[orchestrator] Agent "${agentId}" spawned (${handle.mode} mode` +
@@ -728,6 +744,8 @@ export class Orchestrator {
         state.error = `Process exited with code ${result?.code}`;
       }
     }
+
+    this._emitAgentEvent(agentId);
 
     const elapsed = state.startTime
       ? ((new Date(state.endTime) - new Date(state.startTime)) / 1000).toFixed(1)
@@ -822,6 +840,7 @@ export class Orchestrator {
         state.status = "error";
         state.error = "Killed: cost limit reached";
         state.endTime = new Date().toISOString();
+        this._emitAgentEvent(state.id);
       }
     }
   }
@@ -876,6 +895,22 @@ export class Orchestrator {
         ? `http://localhost:${this.serverPort}?jobId=${this.jobId}`
         : null,
     };
+  }
+
+  // -----------------------------------------------------------------------
+  // Internal: F1 agent state events (agent-events.jsonl)
+  // -----------------------------------------------------------------------
+
+  _emitAgentEvent(agentId) {
+    const s = this.agents[agentId];
+    if (!s || !this.stateDir) return;
+    const STATE = { spawning: "spawned", running: "running", done: "done", error: "error" };
+    const state = STATE[s.status];
+    if (!state) return;
+    const r = String(s.role || "");
+    const role = r.includes("synth") ? "synthesizer" : r.includes("narrat") ? "narrator" : "collector";
+    const line = { ts: new Date().toISOString(), id: s.id, label: s.label, role, phase: s.phase, model: s.model, state };
+    appendFileSync(join(this.stateDir, "agent-events.jsonl"), JSON.stringify(line) + "\n");
   }
 
   // -----------------------------------------------------------------------
